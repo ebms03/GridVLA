@@ -39,7 +39,8 @@ def train():
     target.eval()
 
     optimizer = torch.optim.AdamW(
-        policy.parameters(), lr=args.lr, betas=args.betas, weight_decay=args.weight_decay,
+        list(policy.parameters()) + list(aux_classifier.parameters()),
+        lr=args.lr, betas=args.betas, weight_decay=args.weight_decay,
     )
 
     train_envs = VecEnv(
@@ -189,6 +190,7 @@ def train_step(
     device: torch.device,
 ):
     policy.train()
+    aux_classifier.train()
     (
         b_obs,
         b_entitymaps,
@@ -198,14 +200,12 @@ def train_step(
         b_dones,
         b_truncateds,
         b_next_obs,
-        b_next_entitymaps
+        _b_next_entitymaps,
     ) = replay_buffer.sample(batch_size)
     b_obs = VecEnv.obs_to_device(b_obs, device)
     b_next_obs = VecEnv.obs_to_device(b_next_obs, device)
     b_entitymaps = torch.from_numpy(b_entitymaps).to(
         device, non_blocking=True).long()
-    b_next_entitymaps = torch.from_numpy(
-        b_next_entitymaps).to(device, non_blocking=True).long()
     b_tokens = torch.from_numpy(b_tokens).to(device, non_blocking=True)
     b_actions = torch.from_numpy(b_actions).to(device, non_blocking=True)
     b_rewards = torch.from_numpy(b_rewards).to(device, non_blocking=True)
@@ -213,15 +213,14 @@ def train_step(
     b_truncateds = torch.from_numpy(b_truncateds).to(device, non_blocking=True)
 
     l_gammas, l_betas = policy.encode_language(b_tokens)
-    q_values = policy(b_obs, l_gammas, l_betas)
+    q_values, vision_embeddings = policy(
+        b_obs, l_gammas, l_betas, return_vision_embedding=True
+    )
     q_sa = q_values.gather(-1, b_actions.unsqueeze(-1)).squeeze(-1)
     assert q_sa.shape == b_rewards.shape
 
-    with torch.inference_mode():
-        q, vision_embeddings = policy(
-            b_next_obs, l_gammas.detach(), l_betas.detach(), return_vision_embedding=True
-        )
-        next_actions = q.argmax(-1)
+    with torch.no_grad():
+        next_actions = policy(b_next_obs, l_gammas, l_betas).argmax(-1)
         tg, tb = target.encode_language(b_tokens)
         next_q = (
             target(b_next_obs, tg, tb)
@@ -231,30 +230,30 @@ def train_step(
 
         terminal = b_dones | b_truncateds
         target_q = b_rewards + gamma * next_q * (~terminal).float()
-    target_q = target_q.clone()
-    vision_embeddings = vision_embeddings.clone()
     main_loss = F.smooth_l1_loss(q_sa, target_q)
 
     aux_pred = aux_classifier(vision_embeddings)
     aux_loss = F.cross_entropy(
         aux_pred, b_entitymaps, ignore_index=EMPTY_ID
-    ) * lam
+    )
 
     with torch.no_grad():
-        aux_pred_id = aux_pred.argmax(dim=-3)
+        aux_pred_id = aux_pred.argmax(dim=1)
         valid_mask = (b_entitymaps != EMPTY_ID)
         aux_acc = (aux_pred_id[valid_mask] ==
                    b_entitymaps[valid_mask]).float().mean()
 
-    loss = main_loss*0 + aux_loss
+    loss = main_loss + lam * aux_loss
 
     optimizer.zero_grad(set_to_none=True)
     loss.backward()
-    grad_norm = torch.nn.utils.clip_grad_norm_(policy.parameters(), 10.0)
+    grad_norm = torch.nn.utils.clip_grad_norm_(
+        list(policy.parameters()) + list(aux_classifier.parameters()), 10.0
+    )
     optimizer.step()
     ema_update(policy, target, tau)
     metrics.add_training_step(
-        main_loss, aux_loss, aux_acc, q_sa, target_q, grad_norm, terminal.float().mean()
+        loss, aux_loss, aux_acc, q_sa, target_q, grad_norm, terminal.float().mean()
     )
 
 

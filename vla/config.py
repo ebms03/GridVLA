@@ -23,13 +23,13 @@ class Config:
 
     eps_max: float = 1.0
     eps_min: float = 0.05
-    decay_frac: float = 0.75
+    decay_frac: float = 0.5
 
     lr: float = 1e-4
     betas: tuple[float, float] = (0.95, 0.99)
     weight_decay: float = 0.01
 
-    lam: float = 0.5
+    lam: float = 0.1
 
     tau: float = 0.005
     gamma: float = 0.99

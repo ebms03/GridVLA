@@ -59,6 +59,7 @@ class ReplayBuffer:
             (self.images, images),
             (self.entitymaps, entitymaps),
             (self.next_images, next_images),
+            (self.next_entitymaps, next_entitymaps),
             (self.command_tokens, command_tokens),
             (self.actions, actions),
             (self.rewards, rewards),
