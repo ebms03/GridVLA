@@ -4,13 +4,11 @@ import torch.nn as nn
 from vla.constants import COMMAND_TOKENS, MOVES, SPRITE_SIZE, WORLD_SIZE
 from vla.tokenizer import Tokenizer
 
-EMBED_DIM = 32
-VISION_HIDDEN = 32
-LANGUAGE_HIDDEN = 32
+EMBED_DIM = 16
+VISION_HIDDEN = 16
+LANGUAGE_HIDDEN = 16
 ACTION_CHANNEL_DOWNSAMPLE = 2
-ACTION_HIDDEN = 32
-
-DOWNSAMPLED_IMG_SIZE = WORLD_SIZE**2
+ACTION_HIDDEN = 16
 
 
 class VLA(nn.Module):
@@ -29,6 +27,8 @@ class VLA(nn.Module):
                          LANGUAGE_HIDDEN//COMMAND_TOKENS),
             nn.Flatten(),
             nn.LayerNorm(LANGUAGE_HIDDEN),
+            # nn.Linear(LANGUAGE_HIDDEN, LANGUAGE_HIDDEN),
+            # nn.SiLU(),
             nn.Linear(
                 LANGUAGE_HIDDEN, EMBED_DIM * 2
             )
@@ -39,9 +39,10 @@ class VLA(nn.Module):
 
         self.action = nn.Sequential(
             nn.Conv2d(EMBED_DIM, ACTION_CHANNEL_DOWNSAMPLE, kernel_size=1),
+            nn.LayerNorm([ACTION_CHANNEL_DOWNSAMPLE, WORLD_SIZE, WORLD_SIZE]),
             nn.Flatten(),
             nn.SiLU(),
-            nn.Linear(DOWNSAMPLED_IMG_SIZE *
+            nn.Linear(WORLD_SIZE * WORLD_SIZE *
                       ACTION_CHANNEL_DOWNSAMPLE, ACTION_HIDDEN),
             nn.SiLU(),
             nn.Linear(ACTION_HIDDEN, ACTION_HIDDEN),
@@ -56,9 +57,13 @@ class VLA(nn.Module):
         beta = beta.unsqueeze(-1).unsqueeze(-1)
         return gamma, beta
 
-    def forward(self, image: torch.Tensor, gamma: torch.Tensor, beta: torch.Tensor) -> torch.Tensor:
+    def forward(self, image: torch.Tensor, gamma: torch.Tensor, beta: torch.Tensor, return_vision_embedding=False) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         v = self.vision(image)
-        return self.action(v*(1+gamma)+beta)
+        q = self.action(v*(1+gamma)+beta)
+        if return_vision_embedding:
+            return q, v
+        else:
+            return q
 
     def parameter_breakdown(self) -> str:
         def param_count(m): return sum(p.numel() for p in m.parameters())

@@ -16,6 +16,8 @@ class TrainMetrics:
             name: TorchMean(device)
             for name in (
                 "loss",
+                "auxloss",
+                "auxacc",
                 "q",
                 "target_q",
                 "td_bias",
@@ -37,10 +39,12 @@ class TrainMetrics:
         for name in OUTCOMES:
             self.outcomes[name].add(info, info[name])
 
-    def add_training_step(self, loss, q_sa, target_q, grad_norm, terminal_fraction):
+    def add_training_step(self, loss, auxloss, aux_acc, q_sa, target_q, grad_norm, terminal_fraction):
         with torch.no_grad():
             td = target_q - q_sa
             self.means["loss"].add(loss)
+            self.means["auxloss"].add(auxloss)
+            self.means["auxacc"].add(aux_acc)
             self.means["q"].add(q_sa.mean())
             self.means["target_q"].add(target_q.mean())
             self.means["td_bias"].add(td.mean())
@@ -61,6 +65,8 @@ class TrainMetrics:
             "random_action": self.random_action_sum / env_steps,
             "env_steps": self.env_steps,
             "loss": m["loss"],
+            "auxloss": m["auxloss"],
+            "auxacc": m["auxacc"],
             "grad_norm": m["grad_norm"],
             "q": m["q"],
             "target_q": m["target_q"],

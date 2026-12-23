@@ -11,6 +11,11 @@ from vla.sim.rendering import AGENT_SPRITE, COLORED_SPRITES, stamp
 from vla.tokenizer import Tokenizer
 
 
+EMPTY_ID = len(COLORED_OBJECTS)
+AGENT_ID = EMPTY_ID+1
+ID_COUNT = AGENT_ID+1
+
+
 class VecEnv:
     def __init__(self, cfg: EnvConfig, reward_config: RewardConfig, seeds: Iterable[int], train: bool):
         self.envs = [Env(cfg, reward_config, seed, train) for seed in seeds]
@@ -42,6 +47,13 @@ class VecEnv:
                           WORLD_SIZE*SPRITE_SIZE), np.uint8)
         for img, env in zip(buffer, self.envs):
             env.render(into=img)
+        return buffer
+
+    def entity_map(self):
+        buffer = np.zeros((len(self), WORLD_SIZE,
+                          WORLD_SIZE), np.long)
+        for _map, env in zip(buffer, self.envs):
+            env.id_map(into=_map)
         return buffer
 
     @staticmethod
@@ -87,7 +99,7 @@ class Env:
 
         agent_index = tuple(self.agent)
         hit_object_id = self._entity_map[agent_index]
-        done = hit_object_id != -1
+        done = hit_object_id != EMPTY_ID
         success = hit_object_id == self.target_obj_id
         fail = done and not success
         terminated = not done and self.step_count >= self.cfg.max_steps
@@ -139,10 +151,21 @@ class Env:
             stamp(_map, AGENT_SPRITE, *self.agent)
             return _map
 
+    def id_map(self, into=None):
+        if into is not None:
+            into[...] = self._entity_map.copy()
+            into[tuple(self.agent)] = AGENT_ID
+            return into
+        else:
+            _map = self._entity_map.copy()
+            _map[tuple(self.agent)] = AGENT_ID
+            return _map
+
     @staticmethod
     def obs_to_device(obs, device):
         return (
-            torch.as_tensor(obs, device=device).float().div_(127.5).sub_(1.0)
+            torch.as_tensor(obs, device=device).float().div_(
+                255.0)  # .sub_(1.0)
         )
 
     def target_object_command_tokens(self):
@@ -176,7 +199,7 @@ class Env:
             stamp(self._render_map, COLORED_SPRITES[obj], r, c)
 
     def _clear_maps(self):
-        self._entity_map[...] = -1
+        self._entity_map[...] = EMPTY_ID
         self._render_map[...] = 0
 
     def _set_seed(self):
