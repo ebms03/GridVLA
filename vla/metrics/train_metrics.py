@@ -1,5 +1,6 @@
 import torch
 
+from vla.aux_losses import AUX_STATS_KEYS
 from vla.metrics.common import (
     OUTCOMES,
     OutcomeStats,
@@ -10,21 +11,24 @@ from vla.metrics.common import (
 )
 
 
+MEAN_KEYS = (
+    "loss",
+    "mainloss",
+    *AUX_STATS_KEYS,
+    "q",
+    "target_q",
+    "td_bias",
+    "td_abs",
+    "grad_norm",
+    "terminal_fraction",
+)
+
+
 class TrainMetrics:
     def __init__(self, device):
         self.means = {
             name: TorchMean(device)
-            for name in (
-                "loss",
-                "auxloss",
-                "auxacc",
-                "q",
-                "target_q",
-                "td_bias",
-                "td_abs",
-                "grad_norm",
-                "terminal_fraction",
-            )
+            for name in MEAN_KEYS
         }
         self.reset()
 
@@ -39,12 +43,13 @@ class TrainMetrics:
         for name in OUTCOMES:
             self.outcomes[name].add(info, info[name])
 
-    def add_training_step(self, loss, auxloss, aux_acc, q_sa, target_q, grad_norm, terminal_fraction):
+    def add_training_step(self, loss, main_loss, aux_terms, q_sa, target_q, grad_norm, terminal_fraction):
         with torch.no_grad():
             td = target_q - q_sa
             self.means["loss"].add(loss)
-            self.means["auxloss"].add(auxloss)
-            self.means["auxacc"].add(aux_acc)
+            self.means["mainloss"].add(main_loss)
+            for name in AUX_STATS_KEYS:
+                self.means[name].add(aux_terms[name])
             self.means["q"].add(q_sa.mean())
             self.means["target_q"].add(target_q.mean())
             self.means["td_bias"].add(td.mean())
@@ -65,8 +70,7 @@ class TrainMetrics:
             "random_action": self.random_action_sum / env_steps,
             "env_steps": self.env_steps,
             "loss": m["loss"],
-            "auxloss": m["auxloss"],
-            "auxacc": m["auxacc"],
+            "mainloss": m["mainloss"],
             "grad_norm": m["grad_norm"],
             "q": m["q"],
             "target_q": m["target_q"],
@@ -77,6 +81,8 @@ class TrainMetrics:
             "stuck": stuck.count / total,
             "episodes": episodes,
         }
+        for name in AUX_STATS_KEYS:
+            s[name] = m[name]
         s.update(
             episode_scalars(
                 self.outcomes,
@@ -98,9 +104,15 @@ class TrainMetrics:
             f"step={step:>10d} eps={s['eps']:.3f} "
             f"random_action={s['random_action']:.3f} "
             f"env_steps={self.env_steps}",
-            f"loss={s['loss']:.4f} grad_norm={s['grad_norm']:.3f} "
+            f"loss={s['loss']:.4f} main_loss={s['mainloss']:.4f} "
+            f"grad_norm={s['grad_norm']:.3f} "
             f"q={s['q']:.4f} target_q={s['target_q']:.4f} "
             f"td_bias={s['td_bias']:+.4f} td_abs={s['td_abs']:.4f}",
+            f"aux_loss={s['auxloss']:.4f} "
+            f"(v={s['auxloss_v']:.4f} l={s['auxloss_l']:.4f}) "
+            f"sparse_loss={s['sparseloss']:.4f} "
+            f"(v={s['sparseloss_v']:.4f} l={s['sparseloss_l']:.4f})",
+            f"aux_acc v={s['auxacc_v']:.3f} l={s['auxacc_l']:.3f} "
             f"success={s['success']:.3f} fail={s['fail']:.3f} "
             f"stuck={s['stuck']:.3f} episodes={s['episodes']}",
         ]

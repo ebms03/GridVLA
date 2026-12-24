@@ -18,8 +18,8 @@ class VLA(nn.Module):
         self.vision = nn.Sequential(
             nn.Conv2d(3, VISION_HIDDEN, kernel_size=SPRITE_SIZE,
                       stride=SPRITE_SIZE),
-            nn.SiLU(),
-            nn.Conv2d(VISION_HIDDEN, EMBED_DIM, kernel_size=1),
+            # nn.SiLU(),
+            # nn.Conv2d(VISION_HIDDEN, EMBED_DIM, kernel_size=1),
         )
 
         self.language = nn.Sequential(
@@ -44,8 +44,8 @@ class VLA(nn.Module):
             nn.SiLU(),
             nn.Linear(WORLD_SIZE * WORLD_SIZE *
                       ACTION_CHANNEL_DOWNSAMPLE, ACTION_HIDDEN),
-            nn.SiLU(),
-            nn.Linear(ACTION_HIDDEN, ACTION_HIDDEN),
+            # nn.SiLU(),
+            # nn.Linear(ACTION_HIDDEN, ACTION_HIDDEN),
             nn.SiLU(),
             nn.Linear(ACTION_HIDDEN, len(MOVES)),
         )

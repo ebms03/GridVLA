@@ -11,7 +11,7 @@ class Config:
     total_eval_steps: int = 100_000
 
     max_steps: int = 16
-    objcount: int = 4
+    objcount: int = 12
 
     total_train_steps: int = 5_000_000
     num_envs: int = 2048
@@ -25,21 +25,22 @@ class Config:
     eps_min: float = 0.05
     decay_frac: float = 0.5
 
-    lr: float = 1e-4
+    lr: float = 5e-4
     betas: tuple[float, float] = (0.95, 0.99)
     weight_decay: float = 0.01
 
-    lam: float = 0.1
+    lam: float = 0.01
+    l1: float = 0.0
 
     tau: float = 0.005
     gamma: float = 0.99
     shaping: float = 0.5
     step_penalty: float = 0.1
 
-    log_every_n_steps: int = 20_000
+    log_every_n_steps: int = 10_000
 
     device: str = "cuda"
-    seed: int = 1
+    seed: int = 42
 
 
 class FromConfig:
