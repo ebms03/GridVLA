@@ -17,6 +17,6 @@ Some color/shape combinations (`sim.objects.HELD_OUT_OBJECTS`) never appear duri
 ## Model
 
 The vision part uses strided convolution to downsample the sprites into a feature map
-The language part makes FiLM weights from embedding/linear layers
+The language part makes FiLM weights directly from embedding layers
 The action part compresses the modulated feature channels and flattens, feeding the result into an MLP
 

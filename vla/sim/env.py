@@ -66,6 +66,12 @@ class VecEnv:
     def target_ids(self):
         return np.asarray([env.target_obj_id for env in self.envs], np.uint64)
 
+    def target_pos(self):
+        return np.asarray([env.target_obj_position for env in self.envs], np.uint64)
+
+    def agent_pos(self):
+        return np.asarray([env.agent for env in self.envs], np.uint64)
+
     def exploration_actions(self):
         randoms, actions = [], []
         for env in self.envs:
@@ -80,7 +86,7 @@ class VecEnv:
 
 class Env:
     def __init__(self, cfg: EnvConfig, reward_cfg: RewardConfig, seed: int, train: bool):
-        self.cfg, self.reward_cfg, self.seed = cfg, reward_cfg, seed
+        self.cfg, self.reward_cfg, self.seed, self.train = cfg, reward_cfg, seed, train
         self._available_objects = TRAINING_OBJECTS_IDS if train else ALL_OBJECTS_IDS
         self._entity_map = np.zeros((WORLD_SIZE, WORLD_SIZE), np.long)
         self._render_map = np.zeros(
@@ -162,11 +168,9 @@ class Env:
             return _map
 
     @staticmethod
-    def obs_to_device(obs, device):
-        return (
-            torch.as_tensor(obs, device=device).float().div_(
-                255.0)  # .sub_(1.0)
-        )
+    def obs_to_device(obs: np.ndarray, device):
+        obs = torch.as_tensor(obs, device=device).float().div_(255.0)
+        return obs
 
     def target_object_command_tokens(self):
         return self.target_obj_tokens
@@ -183,17 +187,32 @@ class Env:
     def _set_objects(self):
         start = self.env_rng.random() * len(WORLD_PERIMETER)
         placement_indices = np.linspace(start, len(
-            WORLD_PERIMETER)+start, self.cfg.objcount, endpoint=False).astype(np.long) % len(WORLD_PERIMETER-1)
+            WORLD_PERIMETER)+start, self.cfg.objcount, endpoint=False).astype(np.long) % len(WORLD_PERIMETER)
+        placement_perm = self.env_rng.permutation(len(placement_indices))
         avail_obj_perm = self.env_rng.permutation(len(self._available_objects))
         self.target_obj_id = self._available_objects[avail_obj_perm[0]]
+
+        if self.train:
+            # ensure at least one object with same color and one with same shape exists
+            for i in range(1, len(self._available_objects)):
+                next_obj = self._available_objects[avail_obj_perm[i]]
+                if next_obj % 8 == self.target_obj_id % 8:
+                    avail_obj_perm[i], avail_obj_perm[1] = avail_obj_perm[1], avail_obj_perm[i]
+                    break
+            for i in range(2, len(self._available_objects)):
+                next_obj = self._available_objects[avail_obj_perm[i]]
+                if next_obj // 8 == self.target_obj_id // 8:
+                    avail_obj_perm[i], avail_obj_perm[2] = avail_obj_perm[2], avail_obj_perm[i]
+                    break
+
         self.target_obj_tokens = Tokenizer.tokenize(
             COLORED_OBJECTS[self.target_obj_id]
         )
         self.target_obj_position = np.asarray(
-            WORLD_PERIMETER[placement_indices[0]], np.long
+            WORLD_PERIMETER[placement_indices[placement_perm[0]]], np.long
         )
-        for place, avail_idx in zip(placement_indices, avail_obj_perm):
-            r, c = WORLD_PERIMETER[place]
+        for place, avail_idx in zip(placement_perm, avail_obj_perm):
+            r, c = WORLD_PERIMETER[placement_indices[place]]
             obj = self._available_objects[avail_idx]
             self._entity_map[(r, c)] = obj
             stamp(self._render_map, COLORED_SPRITES[obj], r, c)

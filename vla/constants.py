@@ -11,19 +11,19 @@ COMMAND_TOKENS = 2
 
 
 def _generate_perimeter():
-    x, y = 0, 0
-    while x < WORLD_SIZE - 1:
-        yield x, y
-        x += 1
-    while y < WORLD_SIZE - 1:
-        yield x, y
-        y += 1
-    while x > 0:
-        yield x, y
-        x -= 1
-    while y > 0:
-        yield x, y
-        y -= 1
+    row, col = 0, 0
+    while row < WORLD_SIZE - 1:
+        yield row, col
+        row += 1
+    while col < WORLD_SIZE - 1:
+        yield row, col
+        col += 1
+    while row > 0:
+        yield row, col
+        row -= 1
+    while col > 0:
+        yield row, col
+        col -= 1
 
 
 WORLD_PERIMETER = np.asarray(list(_generate_perimeter()))

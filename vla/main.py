@@ -3,17 +3,23 @@ import sys
 import torch
 import matplotlib.pyplot as plt
 from PIL import Image
+import torch.nn as nn
 
+from vla.sim.objects import COLORED_OBJECTS
 from vla.config import EnvConfig, RewardConfig
 from vla.model import VLA
 from vla.sim.env import Env
+from vla.tokenizer import Tokenizer
 
-print(VLA().parameter_breakdown())
 
-# Image.fromarray(
-#     Env(EnvConfig(12, 0), RewardConfig(0, 0, 0),
-#         1, False).render().transpose(1, 2, 0)
-# ).save("out.png")
+# print(VLA().parameter_breakdown())
+
+# env = Env(EnvConfig(4, 0), RewardConfig(0, 0, 0),
+#           1, True)
+# print(COLORED_OBJECTS[env.target_obj_id])
+# Image.fromarray(env.render().transpose(1, 2, 0)
+#                 ).save("out.png")
+# quit()
 
 
 def nice_grid(n):
@@ -24,10 +30,14 @@ def nice_grid(n):
     return w, h
 
 
+emb = nn.Embedding(Tokenizer.vocabulary_size(), 3)
+tok = torch.from_numpy(Tokenizer.tokenize("red square"))
+# print(emb(tok).sum(axis=-2))
+# quit()
 state_dict = torch.load(
     sys.argv[-1], map_location="cpu", weights_only=True
 )["policy_state_dict"]
-# VLA().load_state_dict(state_dict)
+VLA().load_state_dict(state_dict)
 
 weights = state_dict["vision.0.weight"]
 
